@@ -1,0 +1,11 @@
+fastapi[all]==0.115.0          # includes uvicorn, python-multipart, etc.
+librosa==0.10.1
+numpy==1.26.4
+opencv-python==4.9.0.80        # compatible with numpy 1.26.4
+deepface==0.0.79
+tensorflow==2.20.0              # pinned to match protobuf & numpy
+protobuf==4.25.5                # compatible with tensorflow & mediapipe
+mediapipe==0.10.14              # explicitly pinned (used by retinaface)
+motor==3.5.1
+pydantic==2.7.1
+python-multipart==0.0.9

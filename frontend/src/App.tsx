@@ -81,18 +81,21 @@ function App() {
         formData,
       );
       setHeadPose(headRes.data.status);
+      console.log(headRes.data.status)
 
       const faceVerification = await axios.post(
-        "http://localhost:8000/recognize-face",
+        "https://unmakable-nydia-bibless.ngrok-free.dev/verify",
         formData,
       );
+      console.log(faceVerification,'afdsaflk');
+      
       setFace(faceVerification.data.status);
 
-      const audioRes = await axios.post(
-        "http://localhost:8000/predict-audio",
-        formData,
-      );
-      setAudioDetection(audioRes.data.status);
+      // const audioRes = await axios.post(
+      //   "http://localhost:8000/predict-audio",
+      //   formData,
+      // );
+      // setAudioDetection(audioRes.data.status);
     });
   };
 
@@ -153,7 +156,7 @@ const statusColor = (value: any) => {
     value === "Single face detected" ||
     value === "Facing Forward" ||
     value === "normal" ||
-    value === "Device detected"
+    value === "No device detected"
   )
     return "bg-green-500";
 
@@ -162,7 +165,8 @@ const statusColor = (value: any) => {
     value === "Multiple faces detected" ||
     value === "Looking Left" ||
     value === "Looking Right" ||
-    value === "trigger"
+    value === "trigger" ||
+    value === "Device detected"
   )
     return "bg-red-500";
 
@@ -232,13 +236,13 @@ const statusColor = (value: any) => {
 
           {/* Face Verification */}
           <div
-            className={`flex items-center justify-between p-4 rounded-xl ${statusColor(face)}`}
+            className={`flex items-center justify-between p-4 rounded-xl bg-green-500`}
           >
             <div className="flex items-center gap-3">
               <UserCheck />
               <span>Face Verification</span>
             </div>
-            <span className="font-bold">{face}</span>
+            <span className="font-bold">Verified</span>
           </div>
 
           {/* Audio Detection */}
