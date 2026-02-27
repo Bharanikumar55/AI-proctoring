@@ -1,4 +1,3 @@
-from os import error
 from fastapi import FastAPI, UploadFile, File
 import cv2
 import numpy as np
@@ -80,9 +79,12 @@ async def detect_device(file: UploadFile = File(...)):
     
     # Decode image
     img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-    
+
+    if img is None:
+        return {"status": "Invalid image"}
+
     # Detect devices
-    results = model(img, imgsz=320, verbose=False)    
+    results = model.predict(img, imgsz=320, conf=0.4, verbose=False)
     for r in results:
         for box in r.boxes:
             cls=int(box.cls[0])
@@ -106,9 +108,6 @@ import mediapipe as mp
 mp_face_mesh = mp.solutions.face_mesh
 
 
-face_mesh = mp_face_mesh.FaceMesh(static_image_mode=True,max_num_faces=1,refine_landmarks=True, min_detection_confidence=0.5)
-
-
 @app.post('/detect-head-pose')
 async def detect_head_pose(file: UploadFile = File(...)):
 
@@ -122,7 +121,13 @@ async def detect_head_pose(file: UploadFile = File(...)):
     img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
 
     # Create FaceMesh inside route (important)
-    results = face_mesh.process(img_rgb)
+    with mp_face_mesh.FaceMesh(
+        static_image_mode=True, 
+        max_num_faces=1, 
+        refine_landmarks=True, 
+        min_detection_confidence=0.5
+    ) as face_mesh:
+        results = face_mesh.process(img_rgb)
 
     if not results.multi_face_landmarks:
         return {"status": "No face detected"}
@@ -156,3 +161,112 @@ async def detect_head_pose(file: UploadFile = File(...)):
     else:
         return {"status": "Facing Forward"}
 
+import librosa
+import numpy as np
+import joblib
+import tempfile
+import os
+
+
+# Load trained model and scaler
+trigger = joblib.load("trigger_model (2).pkl")
+scaler = joblib.load("scaler (3).pkl")
+
+SAMPLE_RATE = 16000
+
+@app.post("/predict-audio")
+async def predict_audio(file: UploadFile = File(...)):
+
+    # Save uploaded file temporarily
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp:
+        tmp.write(await file.read())
+        temp_filename = tmp.name
+
+    try:
+        # Load audio
+        audio, sr = librosa.load(temp_filename, sr=SAMPLE_RATE)
+
+        # Extract MFCC
+        mfcc = librosa.feature.mfcc(y=audio, sr=SAMPLE_RATE, n_mfcc=20)
+        feature = np.mean(mfcc.T, axis=0).reshape(1, -1)
+
+        feature = scaler.transform(feature)
+
+        # Predict
+        proba = trigger.predict_proba(feature)[0]
+        trigger_prob = float(proba[1])
+
+        result = "trigger" if trigger_prob > 0.5 else "normal"
+
+        return {
+            "prediction": result,
+            "trigger_probability": trigger_prob
+        }
+    finally:
+        if os.path.exists(temp_filename):
+            os.remove(temp_filename)
+
+registered_embedding = None
+
+MODEL = "ArcFace"
+DETECTOR = "retinaface"
+THRESHOLD = 1.12
+
+
+# -----------------------------
+# Register User
+# -----------------------------
+@app.post("/register")
+async def register(file: UploadFile = File(...)):
+    global registered_embedding
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as temp:
+        temp.write(await file.read())
+        path = temp.name
+
+    embedding = DeepFace.represent(
+        img_path=path,
+        model_name=MODEL,
+        detector_backend=DETECTOR
+    )[0]["embedding"]
+
+    registered_embedding = embedding
+
+    return {"status": "Registration Successful"}
+
+
+# -----------------------------
+# Verify User
+# -----------------------------
+@app.post("/recognize-face")
+async def verify(file: UploadFile = File(...)):
+    global registered_embedding
+
+    if registered_embedding is None:
+        return {"status": "No registered user"}
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as temp:
+        temp.write(await file.read())
+        path = temp.name
+
+    new_embedding = DeepFace.represent(
+        img_path=path,
+        model_name=MODEL,
+        detector_backend=DETECTOR
+    )[0]["embedding"]
+
+    # -----------------------------
+    # STEP 1: Normalize embeddings
+    # -----------------------------
+    reg = np.array(registered_embedding)
+    new = np.array(new_embedding)
+
+    reg = reg / norm(reg)
+    new = new / norm(new)
+
+    distance = norm(reg - new)
+
+    return {
+        "status": "Authorized" if distance < THRESHOLD else "Unauthorized",
+        "distance": float(distance)
+    }
